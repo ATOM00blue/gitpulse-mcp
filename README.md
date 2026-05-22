@@ -6,7 +6,7 @@
 [![npm version](https://img.shields.io/npm/v/gitpulse-mcp.svg)](https://www.npmjs.com/package/gitpulse-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Model Context Protocol](https://img.shields.io/badge/MCP-server-7c3aed.svg)](https://modelcontextprotocol.io)
-[![Node.js](https://img.shields.io/badge/node-%3E%3D18-339933.svg)](https://nodejs.org)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D20-339933.svg)](https://nodejs.org)
 
 Most git MCP servers turn an agent into a git *CLI wrapper* — `commit`, `push`, `merge`, `rebase`.
 **gitpulse-mcp is different: it is read-only and analytical.** It applies the *"Code as a Crime Scene"* / code-forensics school of analysis (churn, ownership, hotspots, bus-factor) and exposes it as clean, structured MCP tools your agent can reason about.

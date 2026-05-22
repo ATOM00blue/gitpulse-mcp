@@ -25,6 +25,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   0 vulnerabilities.
 
 ### Changed
+- **Raised the minimum supported Node.js from 18 to 20.** Node 18 is end-of-life,
+  and the dev/test toolchain (vitest 4 / vite) now requires Node ≥ 20. Runtime
+  dependencies still work on 18, but the supported/tested floor is now 20. CI
+  matrix updated to Node 20/22/24.
 - `normalizeRenamePath` rewritten as a single linear-time pass (was an
   O(n²) test/replace loop) — robustness/ReDoS hardening.
 - `currentLineCounts` (hotspots) now uses a bounded worker pool instead of
