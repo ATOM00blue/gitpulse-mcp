@@ -6,6 +6,37 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+- **Fixed git argument/option injection via untrusted `ref` parameters**
+  (`git_recent_changes`, `git_blame_summary`, `who_touched_lines`,
+  `git_changes_since`). A ref value such as `--output=<file>` or
+  `--contents=<file>` was previously passed to `git` as a bare positional and
+  interpreted as an option, allowing **arbitrary file write** (breaking the
+  read-only guarantee) and **arbitrary file read**. Refs are now validated
+  (no leading `-`, no control characters, bounded length), fenced with git's
+  `--end-of-options`/`--` sentinels, and screened by a central option allowlist
+  in the exec layer (defense-in-depth). Pathspec arguments are likewise
+  validated.
+- **Added an exec-layer allowlist** (`assertNoArgInjection`) that every `git`
+  call passes through; any unexpected option-shaped argument is refused before
+  reaching `git`.
+- **Resolved all `npm audit` advisories** (5 moderate, dev-only) by upgrading
+  `vitest` 2 → 4 (pulls fixed `vite`/`esbuild`). `npm audit` now reports
+  0 vulnerabilities.
+
+### Changed
+- `normalizeRenamePath` rewritten as a single linear-time pass (was an
+  O(n²) test/replace loop) — robustness/ReDoS hardening.
+- `currentLineCounts` (hotspots) now uses a bounded worker pool instead of
+  unbounded `Promise.all`, capping concurrent `git show` processes.
+- README FAQ clarified: injection safety now covers both shell *and* git option
+  injection.
+
+### Added
+- `SECURITY_REVIEW.md` documenting the full audit.
+- Regression test suite (`test/security.test.ts`) covering ref/path validation,
+  the exec allowlist, end-to-end option-injection rejection, and ReDoS bounds.
+
 ## [0.1.0] - 2026-05-22
 
 ### Added
