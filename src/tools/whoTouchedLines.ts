@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { git } from '../git/exec.js';
-import { resolveRepo, hasCommits } from '../git/repo.js';
+import { resolveRepo, hasCommits, validateRev, validatePathArg } from '../git/repo.js';
 import { ok, fail, mdTable, plural, truncate, type ToolResult } from '../lib/format.js';
 import type { LineAuthorship } from '../lib/types.js';
 
@@ -51,9 +51,12 @@ export async function whoTouchedLines(args: Args, defaultRepo: string): Promise<
     return fail(`endLine (${end}) must be >= startLine (${start}).`);
   }
 
+  // start/end are zod-validated positive integers, so `-L<start>,<end>` is safe.
   const blameArgs = ['blame', '--line-porcelain', `-L${start},${end}`];
-  if (args.ref) blameArgs.push(args.ref);
-  blameArgs.push('--', args.path);
+  // Validate the ref so it can never be interpreted as a git option (e.g.
+  // --contents=/--output=). Path is fenced after `--`.
+  if (args.ref) blameArgs.push(validateRev(args.ref, 'ref'));
+  blameArgs.push('--', validatePathArg(args.path, 'path'));
 
   let stdout: string;
   try {

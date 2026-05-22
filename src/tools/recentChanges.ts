@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { git } from '../git/exec.js';
 import { LOG_FORMAT, parseCommitsWithStats } from '../git/parse.js';
-import { resolveRepo, hasCommits } from '../git/repo.js';
+import { resolveRepo, hasCommits, validateRev, validatePathArg } from '../git/repo.js';
 import { ok, fail, mdTable, plural, truncate, type ToolResult } from '../lib/format.js';
 import type { CommitWithStats } from '../lib/types.js';
 
@@ -51,8 +51,11 @@ export async function recentChanges(args: Args, defaultRepo: string): Promise<To
   const gitArgs = ['log', `--pretty=format:${LOG_FORMAT}`, '--numstat', `-n${limit}`];
   if (args.author) gitArgs.push(`--author=${args.author}`);
   if (args.since) gitArgs.push(`--since=${args.since}`);
-  if (args.ref) gitArgs.push(args.ref);
-  if (args.path) gitArgs.push('--', args.path);
+  // `--end-of-options` ensures git treats the (validated) ref strictly as a
+  // revision, never as an option, even if validation were ever bypassed.
+  gitArgs.push('--end-of-options');
+  if (args.ref) gitArgs.push(validateRev(args.ref, 'ref'));
+  if (args.path) gitArgs.push('--', validatePathArg(args.path, 'path'));
 
   const stdout = await git(gitArgs, { cwd: repo });
   const commits = parseCommitsWithStats(stdout);

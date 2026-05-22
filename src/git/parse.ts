@@ -153,16 +153,13 @@ export function parseNumstat(text: string): FileStat[] {
  *   "plain.ts"                          -> "plain.ts"
  */
 export function normalizeRenamePath(path: string): string {
-  let p = path;
-  const brace = /\{([^}]*?) => ([^}]*?)\}/;
-  while (brace.test(p)) {
-    p = p.replace(brace, (_m, _from, to) => to);
-  }
+  // Single linear global pass instead of a test/replace loop (which rescanned
+  // from the start each iteration — O(n^2) on adversarial inputs). The `[^}]*?`
+  // classes cannot catastrophically backtrack, so this is linear-time.
+  const p = path.replace(/\{([^}]*?) => ([^}]*?)\}/g, (_m, _from, to) => to);
   const arrowIdx = p.indexOf(' => ');
-  if (arrowIdx !== -1) {
-    p = p.slice(arrowIdx + 4);
-  }
-  return p.replace(/\/{2,}/g, '/');
+  const tail = arrowIdx !== -1 ? p.slice(arrowIdx + 4) : p;
+  return tail.replace(/\/{2,}/g, '/');
 }
 
 /**

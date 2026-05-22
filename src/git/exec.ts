@@ -16,6 +16,97 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_BUFFER = 64 * 1024 * 1024; // 64 MB — large repos produce large logs.
 
 /**
+ * Allowlist of git flags this server is permitted to emit. Every leading-dash
+ * argument MUST match one of these (exact, or `--name=...` / `-X...` prefixed
+ * forms) or the call is refused. This is a defense-in-depth control: even if a
+ * tool forgets to validate a user-supplied value, an attacker cannot smuggle an
+ * arbitrary git option (e.g. `--output=`, `--contents=`) through this layer.
+ *
+ * Keep this list in sync with the flags actually used by the tools.
+ */
+const ALLOWED_FLAGS: ReadonlySet<string> = new Set([
+  // separators / sentinels
+  '--',
+  '--end-of-options',
+  // rev-parse / verification
+  '--show-toplevel',
+  '--verify',
+  '--quiet',
+  '--short',
+  '--abbrev-ref',
+  // log / diff / blame / show options
+  '--pretty',
+  '--format',
+  '--numstat',
+  '--name-only',
+  '--no-merges',
+  '--reverse',
+  '--max-parents',
+  '--since',
+  '--author',
+  '--grep',
+  '--pickaxe-regex',
+  '-i',
+  '-n',
+  '-S',
+  '-G',
+  '-L',
+  '-w',
+  '--line-porcelain',
+  // rev-list / shortlog / tag
+  '--count',
+  '-sne',
+  '--sort',
+]);
+
+/**
+ * Validate the argument vector before handing it to git. Throws if any
+ * leading-dash token is not an allowed flag. Non-dash tokens (revisions, paths,
+ * format strings, etc.) are always permitted — they cannot be interpreted as
+ * options by git, and tools additionally place untrusted values after `--` or
+ * `--end-of-options`.
+ */
+/**
+ * Short flags that carry an attached value, e.g. `-S<query>`, `-n<count>`,
+ * `-L<start>,<end>`, `-G<regex>`. For these we match only the 2-char prefix.
+ */
+const VALUE_SHORT_FLAGS: ReadonlySet<string> = new Set(['-S', '-G', '-L', '-n']);
+
+export function assertNoArgInjection(args: string[]): void {
+  for (const arg of args) {
+    if (typeof arg !== 'string') {
+      throw new GitError('git argument must be a string', '', undefined);
+    }
+    if (!arg.startsWith('-')) continue; // revision / path / value — safe
+    if (isAllowedFlag(arg)) continue;
+    throw new GitError(
+      `Refusing to run git: argument "${arg}" looks like an option but is not on the allowlist. ` +
+        `This is a safety guard against git option injection.`,
+      '',
+      undefined,
+    );
+  }
+}
+
+function isAllowedFlag(arg: string): boolean {
+  // 1. Exact match (covers bare flags and bundled short flags like `-sne`).
+  if (ALLOWED_FLAGS.has(arg)) return true;
+  // 2. Long option with attached value: `--name=value` -> match `--name`.
+  if (arg.startsWith('--')) {
+    const eq = arg.indexOf('=');
+    if (eq !== -1 && ALLOWED_FLAGS.has(arg.slice(0, eq))) return true;
+    return false;
+  }
+  // 3. Value-bearing short flag: `-S<value>` -> match `-S` (only for the small,
+  //    explicit set of short flags that take an attached value).
+  if (arg.length > 2) {
+    const short = arg.slice(0, 2);
+    if (VALUE_SHORT_FLAGS.has(short)) return true;
+  }
+  return false;
+}
+
+/**
  * Error thrown when a git invocation fails. Carries stderr for diagnostics.
  */
 export class GitError extends Error {
@@ -43,6 +134,11 @@ export async function git(args: string[], options: GitExecOptions): Promise<stri
     timeoutMs = DEFAULT_TIMEOUT_MS,
     maxBuffer = DEFAULT_MAX_BUFFER,
   } = options;
+
+  // Defense-in-depth: refuse any unexpected option-shaped argument before we
+  // ever reach git. Tools also validate user input, but this is the single
+  // chokepoint every git call passes through.
+  assertNoArgInjection(args);
 
   try {
     const { stdout } = await execFileAsync('git', args, {

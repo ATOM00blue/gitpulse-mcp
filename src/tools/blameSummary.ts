@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { git } from '../git/exec.js';
-import { resolveRepo, hasCommits } from '../git/repo.js';
+import { resolveRepo, hasCommits, validateRev, validatePathArg } from '../git/repo.js';
 import { ok, fail, mdTable, plural, type ToolResult } from '../lib/format.js';
 import type { AuthorOwnership, BlameSummary } from '../lib/types.js';
 
@@ -81,8 +81,12 @@ export async function blameSummary(args: Args, defaultRepo: string): Promise<Too
 
   const top = args.top ?? 10;
   const blameArgs = ['blame', '--line-porcelain', '-w'];
-  if (args.ref) blameArgs.push(args.ref);
-  blameArgs.push('--', args.path);
+  // Validate the ref (no leading "-", no control chars) so it can never be
+  // interpreted by git as an option such as --contents=/--output=. `git blame`
+  // does not accept `--end-of-options` before the rev, so validation + the
+  // exec-layer allowlist are the controls here; the path is fenced after `--`.
+  if (args.ref) blameArgs.push(validateRev(args.ref, 'ref'));
+  blameArgs.push('--', validatePathArg(args.path, 'path'));
 
   let stdout: string;
   try {

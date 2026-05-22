@@ -218,7 +218,13 @@ Hotspots combine two signals from decades of empirical software research:
 No. gitpulse-mcp is strictly read-only — it only runs read commands (`log`, `blame`, `diff`, `rev-parse`, …). It never writes, commits, or pushes.
 
 **Is it safe from command injection?**
-Yes. All git invocations use `execFile` with an explicit argument array — **no shell** is involved, so arguments are never interpreted by a shell.
+Yes, on two levels. (1) **Shell injection:** all git invocations use `execFile` with an
+explicit argument array — **no shell** is involved, so arguments are never interpreted
+by a shell. (2) **Git option injection:** user-supplied refs are validated (rejected if
+they start with `-` or contain control characters), placed after git's
+`--end-of-options` / `--` sentinels, and a central allowlist in the exec layer refuses
+any unexpected option-shaped argument. This prevents tricks like passing
+`--output=`/`--contents=` as a "ref" to write or read arbitrary files.
 
 **Does it work on Windows?**
 Yes — it's tested on Windows, macOS, and Linux in CI. It shells out to your installed `git`, so just make sure `git` is on your `PATH`.

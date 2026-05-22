@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { git, gitLines } from '../git/exec.js';
 import { LOG_FORMAT, parseCommitsWithStats } from '../git/parse.js';
-import { resolveRepo, hasCommits } from '../git/repo.js';
+import { resolveRepo, hasCommits, validatePathArg } from '../git/repo.js';
 import { ok, fail, mdTable, plural, type ToolResult } from '../lib/format.js';
 import type { Hotspot } from '../lib/types.js';
 
@@ -48,7 +48,7 @@ export async function hotspots(args: Args, defaultRepo: string): Promise<ToolRes
   const top = args.top ?? 15;
   const logArgs = ['log', `--pretty=format:${LOG_FORMAT}`, '--numstat', '--no-merges'];
   if (args.since) logArgs.push(`--since=${args.since}`);
-  if (args.path) logArgs.push('--', args.path);
+  if (args.path) logArgs.push('--', validatePathArg(args.path, 'path'));
 
   const stdout = await git(logArgs, { cwd: repo });
   const commits = parseCommitsWithStats(stdout);
@@ -148,21 +148,37 @@ async function currentLineCounts(repo: string, paths: string[]): Promise<Map<str
     tracked = new Set();
   }
 
-  await Promise.all(
-    paths.map(async (p) => {
+  // Bound concurrency: each path spawns a `git show` child process. Without a
+  // cap, a large `top` would fan out into hundreds of simultaneous processes
+  // (resource exhaustion). A small worker pool keeps process count bounded.
+  const CONCURRENCY = 16;
+  let idx = 0;
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      const i = idx++;
+      if (i >= paths.length) return;
+      const p = paths[i]!;
       if (!tracked.has(p)) {
         result.set(p, 0);
-        return;
+        continue;
       }
       try {
+        // `HEAD:<path>` is a single token, so `<path>` can never be an option.
         const content = await git(['show', `HEAD:${p}`], { cwd: repo });
         // Count newlines; add 1 if the file does not end with a newline but has content.
-        const count = content.length === 0 ? 0 : content.split('\n').length - (content.endsWith('\n') ? 1 : 0);
+        const count =
+          content.length === 0
+            ? 0
+            : content.split('\n').length - (content.endsWith('\n') ? 1 : 0);
         result.set(p, count);
       } catch {
         result.set(p, 0);
       }
-    }),
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, paths.length) }, () => worker()),
   );
 
   return result;

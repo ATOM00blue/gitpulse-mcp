@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { git } from '../git/exec.js';
 import { LOG_FORMAT, parseCommitsWithStats } from '../git/parse.js';
-import { resolveRepo, hasCommits } from '../git/repo.js';
+import { resolveRepo, hasCommits, validatePathArg } from '../git/repo.js';
 import { ok, fail, mdTable, plural, type ToolResult } from '../lib/format.js';
 import type { ContributorStat, KnowledgeSilo } from '../lib/types.js';
 
@@ -44,7 +44,7 @@ export async function ownership(args: Args, defaultRepo: string): Promise<ToolRe
 
   const logArgs = ['log', `--pretty=format:${LOG_FORMAT}`, '--numstat', '--no-merges'];
   if (args.since) logArgs.push(`--since=${args.since}`);
-  if (args.path) logArgs.push('--', args.path);
+  if (args.path) logArgs.push('--', validatePathArg(args.path, 'path'));
 
   const stdout = await git(logArgs, { cwd: repo });
   const commits = parseCommitsWithStats(stdout);

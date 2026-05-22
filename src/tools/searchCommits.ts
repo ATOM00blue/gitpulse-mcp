@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { git } from '../git/exec.js';
 import { LOG_FORMAT, parseCommitSummaries } from '../git/parse.js';
-import { resolveRepo, hasCommits } from '../git/repo.js';
+import { resolveRepo, hasCommits, validatePathArg } from '../git/repo.js';
 import { ok, fail, mdTable, plural, truncate, type ToolResult } from '../lib/format.js';
 
 export const searchCommitsInput = {
   repoPath: z.string().optional().describe('Path to the git repository.'),
-  query: z.string().describe('Text to search for.'),
+  query: z.string().min(1).max(1000).describe('Text to search for.'),
   mode: z
     .enum(['message', 'code', 'code-regex', 'author'])
     .optional()
@@ -61,7 +61,7 @@ export async function searchCommits(args: Args, defaultRepo: string): Promise<To
       break;
   }
 
-  if (args.path) logArgs.push('--', args.path);
+  if (args.path) logArgs.push('--', validatePathArg(args.path, 'path'));
 
   const commits = parseCommitSummaries(await git(logArgs, { cwd: repo }));
 

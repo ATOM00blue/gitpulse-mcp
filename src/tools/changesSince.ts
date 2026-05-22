@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { git } from '../git/exec.js';
 import { LOG_FORMAT, parseCommitsWithStats, parseNumstat } from '../git/parse.js';
-import { resolveRepo, hasCommits, refExists } from '../git/repo.js';
+import { resolveRepo, hasCommits, refExists, validateRev, validatePathArg } from '../git/repo.js';
 import { ok, fail, mdTable, plural, truncate, type ToolResult } from '../lib/format.js';
 
 export const changesSinceInput = {
@@ -33,8 +33,9 @@ export async function changesSince(args: Args, defaultRepo: string): Promise<Too
     return fail('Repository has no commits yet.');
   }
 
-  const base = args.ref;
-  const target = args.to ?? 'HEAD';
+  // Validate refs up front: reject anything git could interpret as an option.
+  const base = validateRev(args.ref, 'ref');
+  const target = validateRev(args.to ?? 'HEAD', 'to');
 
   if (!(await refExists(repo, base))) {
     return fail(`Base ref not found: "${base}". Use a valid tag, branch, or commit.`);
@@ -44,15 +45,17 @@ export async function changesSince(args: Args, defaultRepo: string): Promise<Too
   }
 
   const range = `${base}..${target}`;
+  const path = args.path ? validatePathArg(args.path, 'path') : undefined;
 
-  // Commit list in the range.
-  const logArgs = ['log', `--pretty=format:${LOG_FORMAT}`, range];
-  if (args.path) logArgs.push('--', args.path);
-  const commits = parseCommitsWithStats(await git([...logArgs, '--numstat'], { cwd: repo }));
+  // Commit list in the range. `--end-of-options` guarantees the range is treated
+  // as a revision, never as an option.
+  const logArgs = ['log', `--pretty=format:${LOG_FORMAT}`, '--numstat', '--end-of-options', range];
+  if (path) logArgs.push('--', path);
+  const commits = parseCommitsWithStats(await git(logArgs, { cwd: repo }));
 
   // Aggregate diff stats from base to target (true net diff, handles squashes).
-  const diffArgs = ['diff', '--numstat', range];
-  if (args.path) diffArgs.push('--', args.path);
+  const diffArgs = ['diff', '--numstat', '--end-of-options', range];
+  if (path) diffArgs.push('--', path);
   const diffFiles = parseNumstat(await git(diffArgs, { cwd: repo }));
 
   const totalIns = diffFiles.reduce((a, f) => a + f.insertions, 0);
